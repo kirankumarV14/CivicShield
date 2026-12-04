@@ -39,7 +39,7 @@ Stored in one canonical location (`frontend/public/data/`) for both the frontend
 ## Project Structure
 
 ```text
-NYAYAGRAPH_backend/
+CIVICSHIELD_backend/
 ├── app.py                  # FastAPI server (/health, /chat, /chat/reset, /transcribe, /api/ask)
 ├── main.py                 # CLI entry point for common-citizen legal Q&A
 ├── search.py               # NumPy cosine similarity search & top-10 retrieval
