@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ToastProvider } from './context/ToastContext';
 import { ConsultationPage } from './pages/ConsultationPage';
@@ -6,8 +7,14 @@ import { IndianLawsPage } from './pages/IndianLawsPage';
 import { KnowYourRightsPage } from './pages/KnowYourRightsPage';
 import { LawDetailPage } from './pages/LawDetailPage';
 import { SectionDetailPage } from './pages/SectionDetailPage';
+import { checkBackendHealth } from './services/api';
 
 export function App() {
+  // Wake the hosted backend immediately when a user first enters the site
+  useEffect(() => {
+    void checkBackendHealth();
+  }, []);
+
   return (
     <ToastProvider>
       <BrowserRouter>

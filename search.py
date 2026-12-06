@@ -49,6 +49,10 @@ def search_laws(query: str, embeddings: np.ndarray, metadata, documents, embedde
             "content": doc_text.strip(),
         })
 
+        doc_for_llm = doc_text.strip()
+        if len(doc_for_llm) > 1800:
+            doc_for_llm = doc_for_llm[:1800] + "..."
+
         context_parts.append(f"""
 ========================================================
     DOCUMENT {rank}
@@ -61,7 +65,7 @@ def search_laws(query: str, embeddings: np.ndarray, metadata, documents, embedde
     {meta}
 
     Legal Text:
-    {doc_text}
+    {doc_for_llm}
 
     """)
 

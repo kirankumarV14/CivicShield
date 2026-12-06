@@ -1,5 +1,6 @@
 import base64
 import os
+import time
 from contextlib import asynccontextmanager
 from typing import Dict, List, Optional
 from dotenv import load_dotenv
@@ -120,6 +121,7 @@ def ask_legal_question(payload: AskRequest):
 
 @app.post("/chat")
 def chat_endpoint(payload: ChatRequest):
+    t_start = time.time()
     message = payload.message.strip()
     if not message:
         raise HTTPException(status_code=400, detail="Message cannot be empty.")
@@ -134,14 +136,20 @@ def chat_endpoint(payload: ChatRequest):
         if last_user:
             search_query = f"{last_user} {message}"
 
-    laws, context = search_laws(
-        search_query,
-        engine_state["embeddings"],
-        engine_state["metadata"],
-        engine_state["documents"],
-        engine_state["embedder"],
-        top_k=10,
-    )
+    try:
+        laws, context = search_laws(
+            search_query,
+            engine_state["embeddings"],
+            engine_state["metadata"],
+            engine_state["documents"],
+            engine_state["embedder"],
+            top_k=10,
+        )
+    except Exception as exc:
+        print(f"[chat] Embedding/search error: {exc}", flush=True)
+        raise HTTPException(status_code=500, detail=f"Search error: {exc}")
+
+    t_search = time.time() - t_start
 
     if payload.section_context:
         sc = payload.section_context
@@ -175,7 +183,13 @@ def chat_endpoint(payload: ChatRequest):
             intent=intent,
         )
     except Exception as exc:
+        print(f"[chat] LLM error: {exc}", flush=True)
         raise HTTPException(status_code=500, detail=f"LLM error: {exc}")
+
+    print(
+        f"[chat] session={session_id} model={model_used} search={t_search:.2f}s total={time.time()-t_start:.2f}s",
+        flush=True,
+    )
 
     history.append({"user": message, "assistant": answer})
     session_memory[session_id] = history[-6:]

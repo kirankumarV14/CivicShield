@@ -52,11 +52,20 @@ class LegalEmbedder:
             )
         self.model_name = model_name
         self.output_dimensionality = output_dimensionality
-        self.client = genai.Client(api_key=api_key)
+        self.client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(timeout=15000),
+        )
 
-    def _embed_batch(self, texts: List[str], task_type: str) -> np.ndarray:
+    def _embed_batch(
+        self,
+        texts: List[str],
+        task_type: str,
+        max_attempts: int = 8,
+        fail_fast: bool = False,
+    ) -> np.ndarray:
         last_error = None
-        for attempt in range(8):
+        for attempt in range(max_attempts):
             try:
                 response = self.client.models.embed_content(
                     model=self.model_name,
@@ -74,12 +83,19 @@ class LegalEmbedder:
             except Exception as exc:
                 last_error = exc
                 msg = str(exc)
-                # Detect hard daily quota exhaustion so we don't spin pointlessly
                 if "PerDay" in msg or "RequestsPerDay" in msg:
                     raise RuntimeError(f"Daily Gemini embedding quota reached: {msg}") from exc
+                if fail_fast:
+                    if attempt < max_attempts - 1:
+                        time.sleep(0.5)
+                        continue
+                    raise RuntimeError(f"Gemini query embedding failed: {msg}") from exc
                 delay = _extract_retry_delay(msg)
                 wait_s = (delay + 2.0) if delay is not None else min(2 ** (attempt + 1), 65)
-                print(f"\nRate limit / transient error; waiting {wait_s:.1f}s before retry...")
+                print(
+                    f"\nRate limit / transient error; waiting {wait_s:.1f}s before retry...",
+                    flush=True,
+                )
                 time.sleep(wait_s)
         raise RuntimeError(f"Gemini embedding request failed after retries: {last_error}")
 
@@ -91,7 +107,7 @@ class LegalEmbedder:
         checkpoint_path: Optional[str] = None,
     ) -> np.ndarray:
         """
-        Generates L2-normalized float32 embeddings for a list of document chunks.
+        Generates L2-normalized float32 embeddings for a list of document chunks (offline indexing).
         Supports resuming from checkpoint_path if interrupted by rate limits.
         """
         if not documents:
@@ -106,7 +122,10 @@ class LegalEmbedder:
             if existing.ndim == 2 and existing.shape[1] == self.output_dimensionality and len(existing) <= total:
                 completed_count = len(existing)
                 all_batches.append(existing)
-                print(f"Resuming from checkpoint: {completed_count}/{total} chunks already embedded.")
+                print(
+                    f"Resuming from checkpoint: {completed_count}/{total} chunks already embedded.",
+                    flush=True,
+                )
 
         if completed_count >= total:
             return np.ascontiguousarray(all_batches[0][:total], dtype=np.float32)
@@ -122,7 +141,12 @@ class LegalEmbedder:
 
         for idx_in_loop, start in enumerate(iterator):
             batch = [doc.strip() or " " for doc in documents[start : start + batch_size]]
-            batch_vecs = self._embed_batch(batch, task_type="RETRIEVAL_DOCUMENT")
+            batch_vecs = self._embed_batch(
+                batch,
+                task_type="RETRIEVAL_DOCUMENT",
+                max_attempts=8,
+                fail_fast=False,
+            )
             all_batches.append(batch_vecs)
 
             if checkpoint_path:
@@ -130,7 +154,6 @@ class LegalEmbedder:
                 np.save(checkpoint_path, merged)
                 all_batches = [merged]
 
-            # Free tier allows ~100 embed items/min & 30k tokens/min; wait ~52s between 80-item batches
             if idx_in_loop < len(starts) - 1:
                 time.sleep(52)
 
@@ -141,9 +164,14 @@ class LegalEmbedder:
 
     def embed_query(self, query: str) -> np.ndarray:
         """
-        Generates an L2-normalized float32 embedding for a single search query.
+        Generates an L2-normalized float32 embedding for a single live search query (fail-fast).
         """
         if not query or not query.strip():
             raise ValueError("Query string cannot be empty.")
 
-        return self._embed_batch([query.strip()], task_type="RETRIEVAL_QUERY")
+        return self._embed_batch(
+            [query.strip()],
+            task_type="RETRIEVAL_QUERY",
+            max_attempts=2,
+            fail_fast=True,
+        )

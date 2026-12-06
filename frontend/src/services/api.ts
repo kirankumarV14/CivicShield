@@ -14,7 +14,7 @@ function resolveApiBaseUrl(): string {
 }
 
 const API_BASE_URL = resolveApiBaseUrl();
-const DEFAULT_TIMEOUT_MS = 45000;
+const DEFAULT_TIMEOUT_MS = 120000;
 
 export class ApiUnavailableError extends Error {
   constructor(message: string) {
@@ -46,7 +46,7 @@ async function fetchWithTimeout(
 
 export async function checkBackendHealth(): Promise<boolean> {
   try {
-    const res = await fetchWithTimeout(`${API_BASE_URL}/health`, { method: 'GET' }, 4000);
+    const res = await fetchWithTimeout(`${API_BASE_URL}/health`, { method: 'GET' }, 60000);
     return res.ok;
   } catch {
     return false;

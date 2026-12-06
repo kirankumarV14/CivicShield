@@ -6,7 +6,7 @@ An end-to-end Retrieval-Augmented Generation (RAG) legal information assistant f
 
 ## Key Features
 
-- **Citizen-Focused Legal AI Consultation**: Explains Indian laws in simple, everyday English using grounded statutory context, with `gemini-3.6-flash` (primary) and `gemini-3.5-flash` / `gemini-3.5-flash-lite` fallbacks.
+- **Citizen-Focused Legal AI Consultation**: Explains Indian laws in simple, everyday English using grounded statutory context, with `gemini-3.5-flash-lite` (primary) and `gemini-3.5-flash` / `gemini-3.6-flash` fallbacks.
 - **Lightweight Online Gemini Embeddings**: Uses Google's `gemini-embedding-001` (`RETRIEVAL_DOCUMENT` / `RETRIEVAL_QUERY`) with NumPy cosine similarity (`database/embeddings.npy`), keeping backend dependencies and RAM under ~100 MB (no PyTorch, Transformers, or FAISS required at runtime).
 - **Voice + Text Input**: Supports spoken legal questions via `POST /transcribe` alongside text input.
 - **Two Specialized Prompt Modes**:

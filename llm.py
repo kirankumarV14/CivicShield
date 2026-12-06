@@ -1,5 +1,4 @@
 import os
-import time
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
@@ -15,34 +14,25 @@ if not API_KEY:
 
 client = genai.Client(
     api_key=API_KEY,
-    http_options=types.HttpOptions(api_version="v1beta"),
+    http_options=types.HttpOptions(api_version="v1beta", timeout=20000),
 )
 
-# Primary model: gemini-3.6-flash, with active non-deprecated fallbacks
-# if high demand (503) or rate limits (429) occur.
+# Primary model: gemini-3.5-flash-lite (fast ~5-8s responses, high availability on AI Studio),
+# followed by gemini-3.5-flash, gemini-3.6-flash, and gemini-flash-latest as fallbacks.
 MODEL_CANDIDATES = [
-    "gemini-3.6-flash",
-    "gemini-3.5-flash",
-    "gemini-3.5-flash-lite",
-    "gemini-flash-latest",
+    ("gemini-3.5-flash-lite", False),
+    ("gemini-3.5-flash", True),
+    ("gemini-3.6-flash", True),
+    ("gemini-flash-latest", False),
 ]
 
 
-def _call_with_retry(model_name: str, contents):
-    """Try a model once, and retry briefly once on transient 503/504/429 errors."""
-    for attempt in range(2):
-        try:
-            return client.models.generate_content(
-                model=model_name,
-                contents=contents,
-            )
-        except Exception as exc:
-            msg = str(exc)
-            is_transient = any(code in msg for code in ("503", "504", "429", "UNAVAILABLE"))
-            if attempt == 0 and is_transient:
-                time.sleep(1.5)
-                continue
-            raise
+def _build_config(use_zero_thinking: bool):
+    if not use_zero_thinking:
+        return None
+    return types.GenerateContentConfig(
+        thinking_config=types.ThinkingConfig(thinking_budget=0)
+    )
 
 
 def generate_answer(
@@ -58,15 +48,19 @@ def generate_answer(
     )
 
     errors = []
-    for model_name in MODEL_CANDIDATES:
+    for model_name, zero_thinking in MODEL_CANDIDATES:
         try:
-            response = _call_with_retry(model_name, prompt)
+            response = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config=_build_config(zero_thinking),
+            )
             text = response.text or ""
             if return_model:
                 return text, model_name
             return text
         except Exception as exc:
-            print(f"[llm] Model {model_name} failed: {exc}")
+            print(f"[llm] Model {model_name} failed: {exc}", flush=True)
             errors.append(f"{model_name}: {exc}")
             continue
 
@@ -83,12 +77,16 @@ def transcribe_audio(audio_bytes: bytes, mime_type: str = "audio/webm") -> str:
     )
 
     errors = []
-    for model_name in MODEL_CANDIDATES:
+    for model_name, zero_thinking in MODEL_CANDIDATES:
         try:
-            response = _call_with_retry(model_name, [audio_part, prompt])
+            response = client.models.generate_content(
+                model=model_name,
+                contents=[audio_part, prompt],
+                config=_build_config(zero_thinking),
+            )
             return (response.text or "").strip()
         except Exception as exc:
-            print(f"[llm] Audio model {model_name} failed: {exc}")
+            print(f"[llm] Audio model {model_name} failed: {exc}", flush=True)
             errors.append(f"{model_name}: {exc}")
             continue
 

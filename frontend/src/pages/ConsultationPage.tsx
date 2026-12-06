@@ -64,6 +64,7 @@ export function ConsultationPage() {
   const [composerInput, setComposerInput] = useState('');
   const [followupInput, setFollowupInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [slowLoading, setSlowLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [lastFailedQuestion, setLastFailedQuestion] = useState<string | null>(null);
   const [showSourcesByTurn, setShowSourcesByTurn] = useState<Record<string, boolean>>({});
@@ -119,6 +120,15 @@ export function ConsultationPage() {
     },
     [showToast]
   );
+
+  useEffect(() => {
+    if (!loading) {
+      setSlowLoading(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSlowLoading(true), 10000);
+    return () => window.clearTimeout(timer);
+  }, [loading]);
 
   useEffect(() => {
     if (state?.initialQuestion && submittedKeyRef.current !== location.key) {
@@ -495,7 +505,9 @@ export function ConsultationPage() {
               Generating plain-language legal explanation...
             </p>
             <p className="font-body text-body-sm text-text-secondary">
-              Analyzing relevant Indian statutory provisions and preparing your answer.
+              {slowLoading
+                ? 'Waking up the server and finalizing your legal answer — thank you for your patience...'
+                : 'Analyzing relevant Indian statutory provisions and preparing your answer.'}
             </p>
           </div>
         </div>
